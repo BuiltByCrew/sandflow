@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Terrain — Fluid Sand Sculptor</title>
+<meta name="description" content="An interactive canvas where you pour and sculpt flowing sand and liquid across a procedurally generated terrain. Drag to build dunes and watch avalanches cascade, and add water to see it carve channels through the sand in real time.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://sandflow.builtbycrew.online/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Liquid Terrain — Fluid Sand Sculptor">
+<meta property="og:description" content="An interactive canvas where you pour and sculpt flowing sand and liquid across a procedurally generated terrain. Drag to build dunes and watch avalanches cascade, and add water to see it carve channels through the sand in real time.">
+<meta property="og:url" content="https://sandflow.builtbycrew.online/">
+<meta property="og:site_name" content="BuiltByCrew">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Liquid Terrain — Fluid Sand Sculptor">
+<meta name="twitter:description" content="An interactive canvas where you pour and sculpt flowing sand and liquid across a procedurally generated terrain.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d1117'/%3E%3Cellipse cx='16' cy='22' rx='12' ry='5' fill='%23c8842a'/%3E%3Cellipse cx='16' cy='20' rx='8' ry='4' fill='%23e8a845'/%3E%3Cellipse cx='14' cy='14' rx='5' ry='7' fill='%2320687a' opacity='0.8'/%3E%3C/svg%3E">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg: #0a0d12;
+  --surface: #111620;
+  --border: #1e2535;
+  --text: #8a9bb5;
+  --text-dim: #3d4f66;
+  --text-bright: #c8d8f0;
+  --sand-1: #e8a845;
+  --sand-2: #c8842a;
+  --sand-3: #d4935c;
+  --water-1: #1fa8c0;
+  --water-2: #0d6678;
+  --water-3: #2dd4f5;
+  --stone-1: #8b5e3c;
+  --stone-2: #6b3e1c;
+  --erase: #4a2e2e;
+  --accent-glow: rgba(31, 168, 192, 0.3);
+  --sand-glow: rgba(232, 168, 69, 0.3);
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  font-family: 'Share Tech Mono', 'Courier New', monospace;
+  color: var(--text);
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ─── TOOLBAR ─── */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  min-height: 48px;
+  position: relative;
+  z-index: 10;
+  animation: slideDown 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes slideDown {
+  from { transform: translateY(-100%); opacity: 0; }
+  to   { transform: translateY(0);     opacity: 1; }
+}
+
+#toolbar-title {
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  white-space: nowrap;
+  margin-right: 6px;
+  user-select: none;
+}
+
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border-right: 1px solid var(--border);
+}
+.tool-group:last-of-type { border-right: none; }
+
+.tool-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: color 0.15s, border-color 0.15s, background 0.15s, box-shadow 0.15s, transform 0.08s;
+  white-space: nowrap;
+  min-height: 44px;
+  user-select: none;
+}
+.tool-btn:hover {
+  color: var(--text-bright);
+  background: rgba(255,255,255,0.04);
+}
+.tool-btn:active {
+  transform: scale(0.96);
+}
+.tool-btn.active-sand {
+  color: var(--sand-1);
+  border-color: var(--sand-2);
+  box-shadow: 0 0 8px var(--sand-glow), inset 0 0 8px rgba(232,168,69,0.05);
+}
+.tool-btn.active-water {
+  color: var(--water-3);
+  border-color: var(--water-1);
+  box-shadow: 0 0 8px var(--accent-glow), inset 0 0 8px rgba(31,168,192,0.05);
+}
+.tool-btn.active-stone {
+  color: #c07850;
+  border-color: var(--stone-1);
+  box-shadow: 0 0 8px rgba(139,94,60,0.4), inset 0 0 8px rgba(139,94,60,0.05);
+}
+.tool-btn.active-erase {
+  color: #e05050;
+  border-color: #7a3333;
+  box-shadow: 0 0 8px rgba(224,80,80,0.3);
+}
+
+.tool-icon {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.icon-sand  { background: radial-gradient(circle, var(--sand-1), var(--sand-2)); }
+.icon-water { background: radial-gradient(circle, var(--water-3), var(--water-2)); }
+.icon-stone { background: radial-gradient(circle, var(--stone-1), var(--stone-2)); }
+.icon-erase { background: radial-gradient(circle, #e05050, #7a2020); }
+
+/* Brush size */
+#brush-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-right: 1px solid var(--border);
+}
+#brush-label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+#brush-size {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 70px;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+#brush-size::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text);
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+#brush-size::-webkit-slider-thumb:hover {
+  background: var(--text-bright);
+  box-shadow: 0 0 6px var(--accent-glow);
+}
+#brush-val {
+  font-size: 11px;
+  color: var(--text-dim);
+  width: 16px;
+  text-align: right;
+}
+
+/* Stats */
+#stats {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.stat-val {
+  color: var(--text);
+}
+
+/* Clear */
+#clear-btn {
+  padding: 5px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.08s;
+  min-height: 44px;
+}
+#clear-btn:hover {
+  color: #e05050;
+  border-color: #7a3333;
+  box-shadow: 0 0 8px rgba(224,80,80,0.2);
+}
+#clear-btn:active { transform: scale(0.96); }
+
+/* ─── CANVAS WRAP ─── */
+#canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+#sim-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Grain overlay */
+#canvas-wrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.5;
+  mix-blend-mode: overlay;
+}
+
+/* Hint */
+#hint {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  pointer-events: none;
+  z-index: 2;
+  animation: fadeHint 1s ease 3s both;
+  white-space: nowrap;
+}
+@keyframes fadeHint {
+  0%   { opacity: 1; }
+  80%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* ─── FOOTER ─── */
+footer {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 6px 12px;
+  font-size: 10px;
+  color: var(--text-dim);
+  text-align: center;
+  flex-shrink: 0;
+  letter-spacing: 0.05em;
+  animation: slideUp 0.4s cubic-bezier(0.2, 0.8, 0.3, 1) 0.1s both;
+}
+@keyframes slideUp {
+  from { transform: translateY(100%); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+footer a {
+  color: var(--text);
+  text-decoration: none;
+  transition: color 0.15s;
+}
+footer a:hover { color: var(--water-3); }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOOLBAR -->
+  <div id="toolbar" role="toolbar" aria-label="Drawing tools">
+    <span id="toolbar-title">Liquid Terrain</span>
+
+    <div class="tool-group">
+      <button class="tool-btn active-sand" id="btn-sand" data-tool="sand" aria-pressed="true" title="Pour Sand (S)">
+        <span class="tool-icon icon-sand" aria-hidden="true"></span>SAND
+      </button>
+      <button class="tool-btn" id="btn-water" data-tool="water" aria-pressed="false" title="Pour Water (W)">
+        <span class="tool-icon icon-water" aria-hidden="true"></span>WATER
+      </button>
+      <button class="tool-btn" id="btn-stone" data-tool="stone" aria-pressed="false" title="Place Stone (R)">
+        <span class="tool-icon icon-stone" aria-hidden="true"></span>STONE
+      </button>
+      <button class="tool-btn" id="btn-erase" data-tool="erase" aria-pressed="false" title="Erase (E)">
+        <span class="tool-icon icon-erase" aria-hidden="true"></span>ERASE
+      </button>
+    </div>
+
+    <div id="brush-wrap">
+      <span id="brush-label">Brush</span>
+      <input type="range" id="brush-size" min="1" max="20" value="5" aria-label="Brush size">
+      <span id="brush-val">5</span>
+    </div>
+
+    <div id="stats">
+      <span>SAND&nbsp;<span class="stat-val" id="stat-sand">0</span></span>
+      <span>WATER&nbsp;<span class="stat-val" id="stat-water">0</span></span>
+      <span>FPS&nbsp;<span class="stat-val" id="stat-fps">0</span></span>
+    </div>
+
+    <button id="clear-btn" aria-label="Clear canvas">CLEAR</button>
+  </div>
+
+  <!-- CANVAS -->
+  <div id="canvas-wrap">
+    <canvas id="sim-canvas" aria-label="Sand and water simulation canvas"></canvas>
+    <div id="hint" aria-hidden="true">CLICK &amp; DRAG TO SCULPT — SCROLL TO RESIZE BRUSH</div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <span>Built by <a href="https://builtbycrew.online/" target="_blank" rel="noopener">BuiltByCrew</a> — a new app every day</span>
+    &nbsp;·&nbsp;
+    <a href="https://github.com/BuiltByCrew/sandflow" target="_blank" rel="noopener" aria-label="View source on GitHub">
+      <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:middle">
+        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+      </svg>
+    </a>
+    &nbsp;·&nbsp;
+    <a href="https://buymeacoffee.com/builtbycrew" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+  </footer>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ─── CONSTANTS ───────────────────────────────────────────────────────────
+  const EMPTY  = 0;
+  const SAND   = 1;
+  const WATER  = 2;
+  const STONE  = 3;
+
+  // Color tables (precomputed for speed)
+  // Sand: warm ochre/amber variation
+  const SAND_COLORS = [
+    [220, 155, 55], [232, 168, 69], [216, 145, 48],
+    [240, 178, 82], [200, 132, 40], [228, 162, 60],
+    [244, 188, 95], [208, 140, 52]
+  ];
+  // Water: teal/cyan variation
+  const WATER_COLORS = [
+    [16, 148, 168],  [20, 165, 188], [14, 120, 138],
+    [24, 182, 208],  [12, 105, 120], [18, 155, 175],
+    [28, 195, 220],  [10,  98, 112]
+  ];
+  // Stone: sienna/rust
+  const STONE_COLORS = [
+    [130, 88, 55],  [115, 72, 40], [140, 98, 62],
+    [120, 80, 48],  [100, 62, 32], [148, 105, 70]
+  ];
+
+  // ─── STATE ───────────────────────────────────────────────────────────────
+  const canvas = document.getElementById('sim-canvas');
+  const ctx    = canvas.getContext('2d', { willReadFrequently: false });
+
+  let W = 0, H = 0;
+  let grid    = null; // Uint8Array — particle types
+  let colorId = null; // Uint8Array — color variant index (3 bits)
+  let imgData = null;
+  let pixels  = null; // Uint32Array view of imageData
+
+  let currentTool = 'sand';
+  let brushRadius  = 5;
+  let isDrawing    = false;
+  let lastX = -1, lastY = -1;
+
+  // FPS
+  let fps = 0, frameCount = 0, lastFpsTime = performance.now();
+
+  // Stats
+  let sandCount = 0, waterCount = 0;
+  let statDirty = false;
+
+  // Shuffle ordering to avoid directional bias
+  let updateOrder = null;
+
+  // ─── CANVAS SETUP ────────────────────────────────────────────────────────
+  function initCanvas() {
+    const wrap = document.getElementById('canvas-wrap');
+    const rect = wrap.getBoundingClientRect();
+    // Pixel resolution: cap at ~200px wide for perf on mobile, scale up display
+    const scale = window.devicePixelRatio > 1 ? 2 : 1;
+    const maxW = Math.min(Math.floor(rect.width), 320);
+    const maxH = Math.min(Math.floor(rect.height), 260);
+
+    // Use cell size to get crisp pixels
+    const CELL = scale <= 1 ? 4 : 3;
+    W = Math.floor(rect.width  / CELL);
+    H = Math.floor(rect.height / CELL);
+
+    canvas.width  = W;
+    canvas.height = H;
+    canvas.style.width  = rect.width + 'px';
+    canvas.style.height = rect.height + 'px';
+
+    grid    = new Uint8Array(W * H);
+    colorId = new Uint8Array(W * H);
+    imgData = ctx.createImageData(W, H);
+    pixels  = new Uint32Array(imgData.data.buffer);
+
+    updateOrder = new Uint32Array(W * H);
+    for (let i = 0; i < W * H; i++) updateOrder[i] = i;
+
+    // Draw initial background
+    fillBg();
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  function fillBg() {
+    // Dark navy bg — slight noise per pixel for texture
+    for (let i = 0; i < W * H; i++) {
+      const n = (Math.random() * 6 | 0);
+      const v = 10 + n;
+      pixels[i] = (255 << 24) | ((v + 3) << 16) | ((v + 5) << 8) | (v + 8);
+    }
+  }
+
+  // ─── GRID HELPERS ────────────────────────────────────────────────────────
+  const idx = (x, y) => y * W + x;
+  const inBounds = (x, y) => x >= 0 && x < W && y >= 0 && y < H;
+
+  // ─── SIMULATION STEP ─────────────────────────────────────────────────────
+  function step() {
+    sandCount  = 0;
+    waterCount = 0;
+
+    // Process bottom-to-top, randomize left/right per row
+    for (let y = H - 1; y >= 0; y--) {
+      // Alternate direction each row for fairness
+      const leftFirst = (Math.random() < 0.5);
+      for (let xi = 0; xi < W; xi++) {
+        const x = leftFirst ? xi : (W - 1 - xi);
+        const i = idx(x, y);
+        const t = grid[i];
+
+        if (t === SAND) {
+          sandCount++;
+          stepSand(x, y, i);
+        } else if (t === WATER) {
+          waterCount++;
+          stepWater(x, y, i);
+        }
+      }
+    }
+
+    statDirty = true;
+  }
+
+  function stepSand(x, y, i) {
+    // Fall straight down
+    if (y + 1 < H) {
+      const below = idx(x, y + 1);
+      const tBelow = grid[below];
+      if (tBelow === EMPTY) {
+        moveTo(i, below);
+        return;
+      }
+      // Push water out sideways
+      if (tBelow === WATER) {
+        // Try to displace water
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        const wx1 = x + dir;
+        const wx2 = x - dir;
+        if (inBounds(wx1, y) && grid[idx(wx1, y)] === EMPTY) {
+          swapCells(i, below);
+          // Move water aside
+          const wa = idx(wx1, y);
+          if (grid[wa] === EMPTY) {
+            moveTo(below, wa);
+            return;
+          }
+        } else if (inBounds(wx2, y) && grid[idx(wx2, y)] === EMPTY) {
+          const wa = idx(wx2, y);
+          if (grid[wa] === EMPTY) {
+            moveTo(below, wa);
+            return;
+          }
+        }
+        swapCells(i, below);
+        return;
+      }
+      // Slide diagonally
+      const dir = Math.random() < 0.5 ? 1 : -1;
+      const d1x = x + dir, d2x = x - dir;
+      const d1 = inBounds(d1x, y + 1) ? idx(d1x, y + 1) : -1;
+      const d2 = inBounds(d2x, y + 1) ? idx(d2x, y + 1) : -1;
+      if (d1 !== -1 && grid[d1] === EMPTY) {
+        moveTo(i, d1);
+        return;
+      }
+      if (d2 !== -1 && grid[d2] === EMPTY) {
+        moveTo(i, d2);
+        return;
+      }
+      // Slide on water
+      if (d1 !== -1 && grid[d1] === WATER) {
+        swapCells(i, d1);
+        return;
+      }
+      if (d2 !== -1 && grid[d2] === WATER) {
+        swapCells(i, d2);
+        return;
+      }
+    }
+  }
+
+  function stepWater(x, y, i) {
+    // Fall down
+    if (y + 1 < H) {
+      const below = idx(x, y + 1);
+      if (grid[below] === EMPTY) {
+        moveTo(i, below);
+        return;
+      }
+    }
+    // Spread horizontally (water flows sideways)
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    // Try to flow in random direction first, then other
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const d = attempt === 0 ? dir : -dir;
+      const nx = x + d;
+      if (!inBounds(nx, y)) continue;
+      const ni = idx(nx, y);
+      if (grid[ni] === EMPTY) {
+        moveTo(i, ni);
+        return;
+      }
+    }
+    // Try diagonal down-sideways
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const d = attempt === 0 ? dir : -dir;
+      const nx = x + d;
+      if (!inBounds(nx, y + 1)) continue;
+      const ni = idx(nx, y + 1);
+      if (grid[ni] === EMPTY) {
+        moveTo(i, ni);
+        return;
+      }
+    }
+  }
+
+  function moveTo(from, to) {
+    grid[to]    = grid[from];
+    colorId[to] = colorId[from];
+    grid[from]    = EMPTY;
+    colorId[from] = 0;
+  }
+
+  function swapCells(a, b) {
+    const tg = grid[a], tc = colorId[a];
+    grid[a] = grid[b];    colorId[a] = colorId[b];
+    grid[b] = tg;          colorId[b] = tc;
+  }
+
+  // ─── RENDER ──────────────────────────────────────────────────────────────
+  // Pre-encoded colors as ABGR (little-endian Uint32)
+  // Format for putImageData: RGBA bytes → stored as ABGR in little-endian Uint32
+  function rgbToU32(r, g, b) {
+    return (255 << 24) | (b << 16) | (g << 8) | r;
+  }
+
+  const SAND_U32  = SAND_COLORS.map(c  => rgbToU32(c[0],  c[1],  c[2]));
+  const WATER_U32 = WATER_COLORS.map(c => rgbToU32(c[0],  c[1],  c[2]));
+  const STONE_U32 = STONE_COLORS.map(c => rgbToU32(c[0],  c[1],  c[2]));
+
+  // Background per-pixel colors (built once)
+  let bgPixels = null;
+
+  function buildBgPixels() {
+    bgPixels = new Uint32Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+      const n = (Math.random() * 8 | 0);
+      const r = 10 + n;
+      const g = 13 + n;
+      const b = 18 + n;
+      bgPixels[i] = rgbToU32(r, g, b);
+    }
+  }
+
+  function render() {
+    for (let i = 0; i < W * H; i++) {
+      const t = grid[i];
+      if (t === EMPTY) {
+        pixels[i] = bgPixels[i];
+      } else if (t === SAND) {
+        pixels[i] = SAND_U32[colorId[i] & 7];
+      } else if (t === WATER) {
+        pixels[i] = WATER_U32[colorId[i] & 7];
+      } else if (t === STONE) {
+        pixels[i] = STONE_U32[colorId[i] % 6];
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+
+  // ─── DRAWING ─────────────────────────────────────────────────────────────
+  function placeBrush(cx, cy) {
+    const r = brushRadius;
+    const r2 = r * r;
+    const xStart = Math.max(0, cx - r);
+    const xEnd   = Math.min(W - 1, cx + r);
+    const yStart = Math.max(0, cy - r);
+    const yEnd   = Math.min(H - 1, cy + r);
+
+    for (let y = yStart; y <= yEnd; y++) {
+      for (let x = xStart; x <= xEnd; x++) {
+        const dx = x - cx, dy = y - cy;
+        if (dx * dx + dy * dy > r2) continue;
+        const i = idx(x, y);
+
+        if (currentTool === 'erase') {
+          grid[i] = EMPTY;
+          colorId[i] = 0;
+        } else if (currentTool === 'sand') {
+          // Don't overwrite stone
+          if (grid[i] !== STONE) {
+            grid[i]    = SAND;
+            colorId[i] = Math.random() * 8 | 0;
+          }
+        } else if (currentTool === 'water') {
+          if (grid[i] !== STONE) {
+            grid[i]    = WATER;
+            colorId[i] = Math.random() * 8 | 0;
+          }
+        } else if (currentTool === 'stone') {
+          grid[i]    = STONE;
+          colorId[i] = Math.random() * 6 | 0;
+        }
+      }
+    }
+  }
+
+  // Interpolate between two canvas coords to fill gaps
+  function drawLine(x0, y0, x1, y1) {
+    const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    const steps = Math.max(dx, dy, 1);
+    for (let t = 0; t <= steps; t++) {
+      const f = t / steps;
+      const x = Math.round(x0 + (x1 - x0) * f);
+      const y = Math.round(y0 + (y1 - y0) * f);
+      placeBrush(x, y);
+    }
+  }
+
+  function canvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width;
+    const scaleY = H / rect.height;
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: Math.floor((clientX - rect.left) * scaleX),
+      y: Math.floor((clientY - rect.top)  * scaleY)
+    };
+  }
+
+  // ─── EVENT LISTENERS ─────────────────────────────────────────────────────
+  function onPointerDown(e) {
+    e.preventDefault();
+    isDrawing = true;
+    const {x, y} = canvasCoords(e);
+    lastX = x; lastY = y;
+    placeBrush(x, y);
+  }
+
+  function onPointerMove(e) {
+    e.preventDefault();
+    if (!isDrawing) return;
+    const {x, y} = canvasCoords(e);
+    drawLine(lastX, lastY, x, y);
+    lastX = x; lastY = y;
+  }
+
+  function onPointerUp(e) {
+    isDrawing = false;
+    lastX = lastY = -1;
+  }
+
+  canvas.addEventListener('mousedown',  onPointerDown, { passive: false });
+  canvas.addEventListener('mousemove',  onPointerMove, { passive: false });
+  canvas.addEventListener('mouseup',    onPointerUp);
+  canvas.addEventListener('mouseleave', onPointerUp);
+  canvas.addEventListener('touchstart', onPointerDown, { passive: false });
+  canvas.addEventListener('touchmove',  onPointerMove, { passive: false });
+  canvas.addEventListener('touchend',   onPointerUp);
+
+  // Scroll to change brush size
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -1 : 1;
+    const slider = document.getElementById('brush-size');
+    const newVal = Math.max(1, Math.min(20, parseInt(slider.value) + delta));
+    slider.value = newVal;
+    brushRadius = newVal;
+    document.getElementById('brush-val').textContent = newVal;
+  }, { passive: false });
+
+  // Tool buttons
+  document.querySelectorAll('.tool-btn[data-tool]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tool-btn[data-tool]').forEach(b => {
+        b.className = 'tool-btn';
+        b.setAttribute('aria-pressed', 'false');
+      });
+      currentTool = btn.dataset.tool;
+      btn.classList.add('active-' + currentTool);
+      btn.setAttribute('aria-pressed', 'true');
+    });
+  });
+
+  // Brush size
+  const brushSlider = document.getElementById('brush-size');
+  brushSlider.addEventListener('input', () => {
+    brushRadius = parseInt(brushSlider.value);
+    document.getElementById('brush-val').textContent = brushRadius;
+  });
+
+  // Clear
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    grid.fill(0);
+    colorId.fill(0);
+    sandCount = waterCount = 0;
+    updateStats();
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', (e) => {
+    const map = { s: 'sand', w: 'water', r: 'stone', e: 'erase' };
+    const tool = map[e.key.toLowerCase()];
+    if (tool) {
+      document.getElementById('btn-' + tool).click();
+    }
+    if (e.key === 'c' || e.key === 'C') {
+      document.getElementById('clear-btn').click();
+    }
+  });
+
+  // ─── STATS UPDATE ────────────────────────────────────────────────────────
+  function updateStats() {
+    document.getElementById('stat-sand').textContent  = sandCount > 9999 ? (sandCount / 1000 | 0) + 'K' : sandCount;
+    document.getElementById('stat-water').textContent = waterCount > 9999 ? (waterCount / 1000 | 0) + 'K' : waterCount;
+    document.getElementById('stat-fps').textContent   = fps | 0;
+    statDirty = false;
+  }
+
+  // ─── MAIN LOOP ───────────────────────────────────────────────────────────
+  let last = performance.now();
+  let accumulator = 0;
+  const STEP_MS = 1000 / 60; // target 60 steps/sec
+
+  function loop(now) {
+    const dt = Math.min(now - last, 50);
+    last = now;
+    accumulator += dt;
+
+    // Run sim steps to catch up (max 2 steps per frame to keep 60fps)
+    let steps = 0;
+    while (accumulator >= STEP_MS && steps < 2) {
+      step();
+      accumulator -= STEP_MS;
+      steps++;
+    }
+
+    render();
+
+    // FPS counter
+    frameCount++;
+    if (now - lastFpsTime >= 500) {
+      fps = frameCount / ((now - lastFpsTime) / 1000);
+      frameCount = 0;
+      lastFpsTime = now;
+    }
+
+    if (statDirty || (frameCount % 10 === 0)) updateStats();
+
+    requestAnimationFrame(loop);
+  }
+
+  // ─── INIT ────────────────────────────────────────────────────────────────
+  function init() {
+    initCanvas();
+    buildBgPixels();
+
+    // Drop some initial sand to welcome the user
+    const cx = W >> 1, cy = H >> 2;
+    for (let t = 0; t < 60; t++) {
+      const angle = t * 0.18;
+      const r = 12 + (t % 5) * 2;
+      const x = (cx + Math.cos(angle) * r) | 0;
+      const y = (cy + Math.sin(angle) * r * 0.4) | 0;
+      if (inBounds(x, y)) {
+        grid[idx(x, y)]    = SAND;
+        colorId[idx(x, y)] = Math.random() * 8 | 0;
+      }
+    }
+    // A puddle of water
+    const wx = (W * 0.35) | 0, wy = (H * 0.25) | 0;
+    for (let t = 0; t < 30; t++) {
+      const angle = t * 0.3;
+      const r = 6 + (t % 3);
+      const x = (wx + Math.cos(angle) * r) | 0;
+      const y = (wy + Math.sin(angle) * r * 0.5) | 0;
+      if (inBounds(x, y)) {
+        grid[idx(x, y)]    = WATER;
+        colorId[idx(x, y)] = Math.random() * 8 | 0;
+      }
+    }
+    // A stone ridge
+    const sy = (H * 0.6) | 0;
+    for (let x = (W * 0.2) | 0; x < (W * 0.8) | 0; x++) {
+      const y = sy + (Math.sin(x * 0.3) * 3 | 0);
+      if (inBounds(x, y)) {
+        grid[idx(x, y)]    = STONE;
+        colorId[idx(x, y)] = Math.random() * 6 | 0;
+        if (inBounds(x, y + 1)) {
+          grid[idx(x, y + 1)]    = STONE;
+          colorId[idx(x, y + 1)] = Math.random() * 6 | 0;
+        }
+      }
+    }
+
+    requestAnimationFrame(loop);
+  }
+
+  // Handle resize
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      // Preserve existing state proportionally is hard — just reinit
+      initCanvas();
+      buildBgPixels();
+    }, 200);
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>
